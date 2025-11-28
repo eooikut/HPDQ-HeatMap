@@ -1,0 +1,436 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <title>Dashboard QC Multi-Defect</title>
+    <style>
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #f4f6f8; padding: 20px; color: #333; margin: 0; }
+        
+        /* HEADER & UPLOAD */
+        .app-header { background: white; padding: 20px 25px; border-radius: 12px; box-shadow: 0 2px 10px rgba(0,0,0,0.05); margin-bottom: 20px; }
+        .app-title-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px; }
+        .app-title h1 { margin: 0; font-size: 1.6rem; color: #2c3e50; }
+        .time-badge { display: inline-block; margin-top: 5px; font-size: 0.9em; color: #666; background: #f8f9fa; padding: 4px 10px; border-radius: 20px; border: 1px solid #eee; }
+        
+        .upload-container { display: flex; gap: 15px; background: #f8f9fa; padding: 15px; border-radius: 8px; border: 1px dashed #ccc; }
+        .upload-box { flex: 1; display: flex; flex-direction: column; gap: 8px; }
+        .upload-label { font-weight: 600; font-size: 0.9em; color: #555; }
+        .file-input { padding: 6px; border: 1px solid #ddd; background: white; border-radius: 4px; font-size: 0.85em; width: 100%; box-sizing: border-box;}
+        .btn-upload { background: #007bff; color: white; border: none; padding: 8px; border-radius: 4px; cursor: pointer; font-weight: 600; font-size: 0.9em; transition: 0.2s; }
+        .btn-upload:hover { background: #0056b3; }
+
+        /* LOADING OVERLAY */
+        .loading-overlay { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(255, 255, 255, 0.8); z-index: 9999; align-items: center; justify-content: center; flex-direction: column; }
+        .spinner { width: 40px; height: 40px; border: 4px solid #e9ecef; border-top: 4px solid #007bff; border-radius: 50%; animation: spin 1s linear infinite; margin-bottom: 10px; }
+        .loading-text { font-weight: 600; color: #555; }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+
+        /* TABS & LAYOUT */
+        .tabs-nav { display: flex; gap: 5px; margin-bottom: 20px; border-bottom: 2px solid #ddd; padding-bottom: 0; align-items: flex-end; flex-wrap: wrap; }
+        .tab-btn { padding: 10px 20px; border: none; background: #e9ecef; cursor: pointer; font-weight: 600; font-size: 0.95rem; color: #666; border-radius: 8px 8px 0 0; transition: 0.2s; position: relative; display: inline-flex; align-items: center; gap: 8px; margin-bottom: -2px; }
+        .tab-btn:hover { background: #dee2e6; }
+        .tab-btn.active { background: #007bff; color: white; border-bottom: 2px solid #007bff; z-index: 1; }
+        .tab-close { width: 18px; height: 18px; border-radius: 50%; background: #ccc; color: white; font-size: 12px; line-height: 18px; text-align: center; visibility: hidden; opacity: 0; transition: 0.2s; }
+        .tab-close:hover { background: #dc3545; }
+        .tab-btn:hover .tab-close { visibility: visible; opacity: 1; }
+        .tab-btn.active .tab-close { background: rgba(255,255,255,0.3); visibility: visible; opacity: 1; }
+        .tab-add-btn { padding: 8px 15px; border: 2px dashed #adb5bd; background: #f8f9fa; cursor: pointer; font-weight: bold; font-size: 1.2rem; color: #6c757d; border-radius: 8px 8px 0 0; line-height: 1; }
+
+        .tab-content { display: none; animation: fadeIn 0.3s; }
+        .tab-content.active { display: block; }
+
+        .top-dashboard { display: grid; grid-template-columns: 35% 65%; gap: 25px; margin-top: 20px; height: 600px; }
+        .card-panel { background: white; padding: 20px; border-radius: 12px; box-shadow: 0 4px 12px rgba(0,0,0,0.05); display: flex; flex-direction: column; height: 100%; box-sizing: border-box; }
+        .header-row { display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #f0f2f5; padding-bottom: 10px; margin-bottom: 10px; flex-shrink: 0; }
+        .header-row h2 { margin: 0; font-size: 1.2rem; color: #444; }
+
+        /* TOOLS & TABLES */
+        .filter-tools { display: flex; gap: 8px; align-items: center; }
+        .filter-input-sm { padding: 5px 10px; border: 1px solid #ced4da; border-radius: 4px; width: 120px; font-size: 0.9em; }
+        .filter-select-sm { padding: 5px; border-radius: 4px; border: 1px solid #ced4da; font-size: 0.9em; cursor: pointer; }
+        .btn-reset-sm { background: #6c757d; color: white; border: none; padding: 5px 10px; border-radius: 4px; cursor: pointer; font-size: 0.9em; display: flex; align-items: center; justify-content: center; }
+
+        .table-wrapper { height: 500px; overflow-y: auto; border: 1px solid #eee; border-radius: 4px; position: relative; background: white; }
+        .table-standard { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 0.95em; }
+        .table-standard th { background-color: #212529; color: white; padding: 12px; text-align: center; position: sticky; top: 0; z-index: 10; border-bottom: 1px solid #444; }
+        .table-standard td { padding: 10px; border-bottom: 1px solid #eee; text-align: center; vertical-align: middle; }
+        .total-row td { background-color: #e9ecef; font-weight: bold; position: sticky; bottom: 0; z-index: 10; border-top: 2px solid #ccc; }
+        .sortable { cursor: pointer; user-select: none; }
+        .sortable:hover { background-color: #343a40; }
+        /* Sort indicators */
+        .sortable.asc span::after { content: " ▲"; }
+        .sortable.desc span::after { content: " ▼"; }
+        .sortable span { font-size: 0.8em; color: #aaa; }
+
+        /* HEATMAP COLORS */
+        .heatmap-container { overflow-x: auto; margin-top: 10px; }
+        .table-heatmap { width: 100%; border-collapse: separate; border-spacing: 4px; }
+        .row-header { background: #343a40; color: white; font-weight: bold; text-align: center; padding: 0 10px; width: 120px; border-radius: 4px; }
+        .col-footer { background: #343a40; color: white; padding: 12px; font-weight: 600; text-align: center; border-radius: 4px; }
+        .cell-box { display: flex; flex-direction: column; align-items: center; justify-content: center; height: 70px; width: 100%; border-radius: 6px; color: white; text-shadow: 0 1px 1px rgba(0,0,0,0.1); transition: transform 0.1s; }
+        .bg-C5, .type-C5 { background-color: #dc3545; color: white; } 
+        .bg-C4, .type-C4 { background-color: #fd7e14; color: white; }
+        .bg-C3, .type-C3 { background-color: #ffc107; color: #212529; text-shadow: none; }
+        .bg-C2, .type-C2 { background-color: #ffe066; color: #212529; text-shadow: none; }
+        .bg-C1, .type-C1 { background-color: #51cf66; color: white; }
+        .bg-C0, .type-C0 { background-color: #28a745; color: white; }
+        .bg-empty { background-color: #f8f9fa; border: 1px solid #e9ecef; }
+        .cell-val { font-size: 1.4em; font-weight: 800; }
+        .cell-pct { font-size: 0.8em; opacity: 0.95; background: rgba(0,0,0,0.1); padding: 0 4px; border-radius: 4px; }
+        .badge { padding: 4px 8px; border-radius: 4px; font-weight: bold; font-size: 0.85em; display: inline-block; min-width: 30px; }
+        .detail-tag { display: inline-block; background: #f1f3f5; border: 1px solid #ced4da; border-radius: 4px; padding: 2px 6px; margin: 2px; font-size: 0.85em; color: #495057; }
+        .clickable-cell { cursor: pointer; }
+        .clickable-cell:hover .cell-box { transform: scale(0.95); box-shadow: 0 0 8px rgba(0,0,0,0.2); }
+
+        /* MODAL (SIMPLIFIED) */
+        .modal-overlay { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); z-index: 1000; align-items: center; justify-content: center; }
+        .modal-box { background: white; width: 500px; max-width: 90%; border-radius: 8px; box-shadow: 0 5px 15px rgba(0,0,0,0.3); overflow: hidden; display: flex; flex-direction: column; max-height: 80vh; }
+        .modal-header { padding: 15px; background: #343a40; color: white; display: flex; justify-content: space-between; align-items: center; }
+        .modal-title { font-weight: bold; font-size: 1.1em; }
+        .close-btn { cursor: pointer; font-size: 1.5em; color: #ccc; line-height: 1; }
+        .modal-body { padding: 20px; overflow-y: auto; }
+        
+        .coil-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap: 8px; }
+        .coil-item { background: #f1f3f5; border: 1px solid #ddd; padding: 8px; text-align: center; font-weight: 600; border-radius: 4px; color: #333; font-size: 0.9em; }
+        .coil-item:hover { background: #e9ecef; } /* Không cần hover xanh vì không click nữa */
+
+        .alert-box { padding: 15px; border-radius: 8px; margin-bottom: 20px; text-align: center; font-weight: 500; }
+        .alert-success { background: #d4edda; color: #155724; border: 1px solid #c3e6cb; }
+        .alert-error { background: #f8d7da; color: #721c24; border: 1px solid #f5c6cb; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+    </style>
+</head>
+<body>
+
+    <div id="loadingOverlay" class="loading-overlay">
+        <div class="spinner"></div>
+        <div class="loading-text" id="loadingText">Đang xử lý...</div>
+    </div>
+
+    <div class="app-header">
+        <div class="app-title-row">
+            <div class="app-title">
+                <h1>DASHBOARD QC</h1>
+                <span class="time-badge">Dữ liệu: <b>{{ data['time_range'] if data['has_data'] else '---' }}</b></span>
+            </div>
+        </div>
+        
+        <div class="upload-container">
+            <div class="upload-box">
+                <div class="upload-label">Upload File Excel (Cũ)</div>
+                <form method="POST" enctype="multipart/form-data" action="/qlcl" onsubmit="showLoading('Đang xử lý...')">
+                    <div style="display:flex; gap:5px;">
+                        <input type="file" name="file" accept=".xlsx" required class="file-input">
+                        <button type="submit" class="btn-upload">Upload</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    {% if msg %}<div class="alert-box {{ 'alert-error' if 'lỗi' in msg.lower() else 'alert-success' }}">{{ msg }}</div>{% endif %}
+
+    {% if data['has_data'] %}
+    
+    <div class="tabs-nav">
+        {% for name in data['tabs'].keys() %}
+            <button class="tab-btn {{ 'active' if loop.first else '' }}" onclick="openTab(event, '{{ name }}')">
+                {{ name }}
+                {% if data.get('custom_configs') and name in data['custom_configs'] %}
+                    <span class="tab-close" onclick="deleteConfig(event, '{{ name }}')" title="Xóa">✕</span>
+                {% endif %}
+            </button>
+        {% endfor %}
+        <button class="tab-add-btn" onclick="openConfigModal()" title="Thêm lỗi mới">➕</button>
+    </div>
+
+    {% for name, tab_data in data['tabs'].items() %}
+    <div id="{{ name }}" class="tab-content {{ 'active' if loop.first else '' }}">
+        <div class="card-panel">
+            <h2>PHÂN BỐ {{ name }} (HEATMAP)</h2>
+            <div class="heatmap-container">
+                <table class="table-heatmap">
+                    <tbody>
+                        {% for row in tab_data['matrix'] %}
+                        <tr>
+                            <td class="row-header">{{ row['SizeName'] }}</td>
+                            {% for cell in row['Cells'] %}
+                            <td {% if cell['Count'] > 0 %} class="clickable-cell" onclick="showCoilModal('{{ cell['CoilList'] }}', '{{ row['SizeName'] }} - {{ cell['Class'] }}')" {% endif %}>
+                                {% if cell['Count'] > 0 %}
+                                    <div class="cell-box bg-{{ cell['Class'] }}">
+                                        <span class="cell-type">{{ cell['Class'] }}</span>
+                                        <span class="cell-val">{{ cell['Count'] }}</span>
+                                        <span class="cell-pct">{{ cell['Percent'] }}%</span>
+                                    </div>
+                                {% else %}
+                                    <div class="cell-box bg-empty"><span style="color:#ddd;">-</span></div>
+                                {% endif %}
+                            </td>
+                            {% endfor %}
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                    <tfoot>
+                        <tr>
+                            <td style="background:#212529; color:white; font-weight:bold; padding:10px; border-radius:4px;">Size \ Số vết</td>
+                            {% for header in tab_data['col_headers'] %}
+                                <td class="col-footer">Nhóm {{ header }}</td>
+                            {% endfor %}
+                        </tr>
+                    </tfoot>
+                </table>
+            </div>
+        </div>
+
+        <div class="top-dashboard">
+            <div class="card-panel">
+                <div class="header-row"><h2>TỈ LỆ {{ name }}</h2></div>
+                <div class="table-wrapper">
+                    <table class="table-standard">
+                        <thead><tr><th>Loại</th><th>Số Cuộn</th><th>Tỉ lệ (%)</th></tr></thead>
+                        <tbody>
+                            {% for row in tab_data['summary'] %}
+                            <tr>
+                                <td><span class="badge type-{{ row['Loại'] }}">{{ row['Loại'] }}</span></td>
+                                <td><b>{{ row['Số Cuộn'] }}</b></td>
+                                <td>{{ row['Tỉ lệ'] }}%</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                        <tfoot><tr class="total-row"><td>TỔNG</td><td>{{ tab_data['total'] }}</td><td>100%</td></tr></tfoot>
+                    </table>
+                </div>
+            </div>
+
+            <div class="card-panel">
+                <div class="header-row">
+                    <h2>CHI TIẾT {{ name }}</h2>
+                    <div class="filter-tools">
+                        <input type="text" onkeyup="filterTable(this)" placeholder="🔍 ID..." class="filter-input-sm table-search">
+                        <select onchange="filterTable(this)" class="filter-select-sm table-filter">
+                            <option value="all">Tất cả</option>
+                            <option value="C5">C5</option><option value="C4">C4</option><option value="C3">C3</option>
+                            <option value="C2">C2</option><option value="C1">C1</option><option value="C0">C0</option>
+                        </select>
+                        <button class="btn-reset-sm" onclick="resetFilter(this)">↺</button>
+                    </div>
+                </div>
+                
+                <div class="table-controls" style="margin-bottom:10px; display:flex; justify-content:space-between; align-items:center; background:#f8f9fa; padding:8px; border-radius:4px; border:1px solid #eee;">
+                    <span id="pageInfo_{{ name }}" style="font-weight:bold; color:#007bff; font-size:0.95em;">Đang tải...</span>
+                    <div style="display:flex; gap:5px;">
+                        <button class="btn-reset-sm" onclick="changePage('{{ name }}', -1)">❮ Trước</button>
+                        <button class="btn-reset-sm" onclick="changePage('{{ name }}', 1)">Sau ❯</button>
+                    </div>
+                </div>
+
+                <div class="table-wrapper">
+                    <table class="table-standard search-table" id="table_{{ name }}">
+                        <thead>
+                            <tr>
+                                <th width="50px">STT</th>
+                                <th class="sortable" onclick="sortTable(this, 1)">Cuộn <span>↕</span></th>
+                                <th class="sortable" onclick="sortTable(this, 2)">Loại <span>↕</span></th>
+                                <th class="sortable" onclick="sortTable(this, 3)">Lỗi <span>↕</span></th>
+                                <th width="35%">Chi tiết</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tbody_{{ name }}"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+    {% endfor %}
+
+    <div id="detailModal" class="modal-overlay">
+        <div class="modal-box">
+            <div class="modal-header"><span class="modal-title" id="modalTitle">Chi tiết</span><span class="close-btn" onclick="closeModal()">&times;</span></div>
+            <div class="modal-body">
+                <div style="margin-bottom:10px; font-weight:600; color:#555;">Danh sách Cuộn trong ô này:</div>
+                <div class="coil-grid" id="coilListContainer"></div>
+            </div>
+        </div>
+    </div>
+
+    <div id="configModal" class="modal-overlay">
+        <div class="modal-box" style="max-width:500px;">
+            <div class="modal-header"><span class="modal-title">⚙️ Config Surface</span><span class="close-btn" onclick="closeConfigModal()">&times;</span></div>
+            <div class="modal-body" style="display:block;">
+                <input type="text" id="cfgName" placeholder="Tên Config (VD: MI_Strict)" style="width:100%; padding:8px; margin-bottom:10px; box-sizing:border-box;">
+                <input type="text" id="cfgDefect" placeholder="Loại lỗi (VD: MI, HOLE...)" style="width:100%; padding:8px; margin-bottom:10px; box-sizing:border-box;">
+                <input type="text" id="cfgSizes" placeholder="6 mốc Size (VD: 100,200,300,400,500,600)" style="width:100%; padding:8px; margin-bottom:10px; box-sizing:border-box;">
+                <input type="text" id="cfgGroups" placeholder="Các nhóm (VD: 10,20,50)" style="width:100%; padding:8px; margin-bottom:10px; box-sizing:border-box;">
+                <button onclick="saveConfig()" style="width:100%; background:#28a745; color:white; padding:10px; border:none; border-radius:4px; font-weight:bold; cursor:pointer;">Lưu Cấu Hình</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+    // Đã xóa biến RADAR_DATA
+    const TABLE_DATA = {}; 
+    const PAGE_SIZE = 50;
+    const CURRENT_PAGE = {};
+
+    {% if data['has_data'] %}
+        {% for name, tab_data in data['tabs'].items() %}
+            TABLE_DATA['{{ name }}'] = {{ tab_data['details'] | tojson }};
+            CURRENT_PAGE['{{ name }}'] = 1;
+        {% endfor %}
+    {% endif %}
+
+    function renderTable(tabName) {
+        if (!TABLE_DATA[tabName]) return;
+        const tbody = document.getElementById(`tbody_${tabName}`);
+        const pageInfo = document.getElementById(`pageInfo_${tabName}`);
+        tbody.innerHTML = '';
+        let data = TABLE_DATA[tabName];
+        
+        const wrapper = document.getElementById(tabName);
+        const searchTxt = wrapper.querySelector('.table-search').value.toUpperCase();
+        const filterType = wrapper.querySelector('.table-filter').value;
+        
+        if (searchTxt || filterType !== 'all') {
+            data = data.filter(item => {
+                const idMatch = item['Cuộn'].toString().toUpperCase().includes(searchTxt);
+                const typeMatch = (filterType === 'all' || item['Loại'] === filterType);
+                return idMatch && typeMatch;
+            });
+        }
+        
+        const totalRows = data.length;
+        const page = CURRENT_PAGE[tabName];
+        const start = (page - 1) * PAGE_SIZE;
+        const end = start + PAGE_SIZE;
+        const pageData = data.slice(start, end);
+        
+        pageInfo.innerText = `Hiển thị ${start + 1}-${Math.min(end, totalRows)} / ${totalRows}`;
+
+        let html = '';
+        pageData.forEach((item, index) => {
+            let detailTags = '';
+            for (const [size, count] of Object.entries(item['DetailCounts'])) {
+                detailTags += `<span class="detail-tag">${size}: <b>${count}</b></span>`;
+            }
+            html += `<tr><td style="font-weight:bold; color:#888;">${start + index + 1}</td><td style="font-weight:600; color:#555;">${item['Cuộn']}</td><td><span class="badge type-${item['Loại']}">${item['Loại']}</span></td><td>${item['Total']}</td><td style="text-align: left;">${detailTags || '-'}</td></tr>`;
+        });
+        if(data.length === 0) html = '<tr><td colspan="5">Không tìm thấy dữ liệu</td></tr>';
+        tbody.innerHTML = html;
+    }
+
+    function changePage(tabName, delta) {
+        let newPage = CURRENT_PAGE[tabName] + delta;
+        if (newPage < 1) newPage = 1;
+        // Check max page logic if needed, but simple check is enough
+        CURRENT_PAGE[tabName] = newPage;
+        renderTable(tabName);
+    }
+
+    function filterTable(el) {
+        const tabName = el.closest('.tab-content').id;
+        CURRENT_PAGE[tabName] = 1;
+        renderTable(tabName);
+    }
+    
+    // Sort logic đã được sửa
+    function sortTable(header, colIndex) {
+        const table = header.closest('table');
+        const tbody = table.querySelector('tbody');
+        const tabName = table.id.replace('table_', '');
+        // Sort trên dữ liệu gốc TABLE_DATA hay dữ liệu hiển thị?
+        // Để đơn giản, ta sort trên dữ liệu gốc của tab đó rồi render lại
+        // Tuy nhiên, logic chuẩn là sort dữ liệu hiện tại. Ở đây sort client-side đơn giản:
+        
+        const isAsc = header.classList.contains('asc');
+        table.querySelectorAll('th').forEach(th => th.classList.remove('asc', 'desc'));
+        header.classList.toggle('asc', !isAsc);
+        header.classList.toggle('desc', isAsc);
+
+        const keyMap = {1: 'Cuộn', 2: 'Loại', 3: 'Total'};
+        const key = keyMap[colIndex];
+        
+        if(key && TABLE_DATA[tabName]) {
+            TABLE_DATA[tabName].sort((a, b) => {
+                let valA = a[key], valB = b[key];
+                if (typeof valA === 'string') valA = valA.toUpperCase();
+                if (typeof valB === 'string') valB = valB.toUpperCase();
+                
+                if (valA < valB) return isAsc ? 1 : -1;
+                if (valA > valB) return isAsc ? -1 : 1;
+                return 0;
+            });
+            renderTable(tabName);
+        }
+    }
+
+    function showLoading(t) { document.getElementById('loadingText').innerText=t||'Đang xử lý...'; document.getElementById('loadingOverlay').style.display='flex'; }
+    function hideLoading() { document.getElementById('loadingOverlay').style.display='none'; }
+
+    // Modal chỉ hiển thị list
+    function showCoilModal(str, title) {
+        document.getElementById('modalTitle').innerText = title;
+        const container = document.getElementById('coilListContainer');
+        container.innerHTML = '';
+        if(str) {
+            const coils = str.split(',');
+            coils.forEach(c => { container.innerHTML += `<div class="coil-item">${c}</div>`; });
+        } else { container.innerHTML = '<div style="color:#999;">Không có dữ liệu</div>'; }
+        document.getElementById('detailModal').style.display = 'flex';
+    }
+
+    function closeModal() { document.getElementById('detailModal').style.display = 'none'; }
+    function openTab(evt, name) {
+        var i, x = document.getElementsByClassName("tab-content"), l = document.getElementsByClassName("tab-btn");
+        for (i = 0; i < x.length; i++) x[i].style.display = "none";
+        for (i = 0; i < l.length; i++) l[i].className = l[i].className.replace(" active", "");
+        document.getElementById(name).style.display = "block";
+        evt.currentTarget.className += " active";
+        if(CURRENT_PAGE[name]) renderTable(name);
+    }
+    
+    function openConfigModal() { document.getElementById('configModal').style.display = 'flex'; }
+    function closeConfigModal() { document.getElementById('configModal').style.display = 'none'; }
+    function resetFilter(btn) { const p = btn.closest('.card-panel'); p.querySelector('.table-search').value=''; p.querySelector('.table-filter').value='all'; filterTable(p.querySelector('.table-search')); }
+    
+    function saveConfig() {
+        const name = document.getElementById('cfgName').value;
+        const defect = document.getElementById('cfgDefect').value;
+        const sizesStr = document.getElementById('cfgSizes').value;
+        const groupsStr = document.getElementById('cfgGroups').value;
+        
+        if(!name || !defect || !sizesStr || !groupsStr) { alert("Vui lòng nhập đủ thông tin!"); return; }
+        
+        const sizes = sizesStr.split(',').map(s=>s.trim());
+        const groups = groupsStr.split(',').map(s=>s.trim());
+        
+        if(sizes.length !== 6) { alert("Phải nhập đúng 6 mốc Size"); return; }
+        
+        fetch('/add_config', {
+            method:'POST', headers:{'Content-Type':'application/json'},
+            body: JSON.stringify({name, defect, sizes, groups})
+        }).then(r=>r.json()).then(d=>{
+            if(d.status==='success') { alert(d.msg); location.reload(); }
+            else alert(d.msg);
+        });
+    }
+
+    function deleteConfig(e,n){ 
+        e.stopPropagation(); 
+        if(confirm('Xóa cấu hình này?')) 
+            fetch('/delete_config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:n})})
+            .then(r=>r.json()).then(d=>{ if(d.status==='success') location.reload(); else alert(d.msg); }); 
+    }
+
+    window.onclick = e => { if(e.target == document.getElementById('detailModal')) closeModal(); if(e.target == document.getElementById('configModal')) closeConfigModal(); }
+
+    window.addEventListener('load', () => {
+        {% if data['has_data'] %}
+            {% for name in data['tabs'].keys() %}
+                renderTable('{{ name }}');
+            {% endfor %}
+        {% endif %}
+    });
+    </script>
+    {% endif %}
+</body>
+</html>
